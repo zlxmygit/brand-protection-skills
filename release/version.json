@@ -1,1 +1,1 @@
-{"tag":"v1.8.4","previous":"v1.8.3","capability":"verified-host-adapter-and-audit-fixes","minimum_tests":516,"required_live_checks":["rdap","capture"]}
+{"tag":"v1.8.5","previous":"v1.8.4","capability":"pre-submission-followup","minimum_tests":518,"required_live_checks":["rdap","capture"]}

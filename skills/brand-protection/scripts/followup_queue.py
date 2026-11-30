@@ -22,6 +22,7 @@ KINDS = {
 OUTBOUND = {'initial_notice', 'remind', 'resubmit', 'send_supplement', 'send_escalation', 'send_correction'}
 TASK_STATES = {'planned', 'ready', 'in_progress', 'blocked', 'completed', 'cancelled'}
 TERMINAL_ACTIONS = {'withdrawn', 'closed_no_action', 'verified_effective'}
+TERMINAL_TARGETS = TERMINAL_ACTIONS | {'closed'}
 ACTION_STATES = TERMINAL_ACTIONS | {
     'researching', 'draft', 'awaiting_evidence', 'ready_for_review', 'authorized',
     'submitted', 'acknowledged', 'needs_information', 'rejected', 'appealed',
@@ -34,6 +35,8 @@ CLOSED_TASKS = {'completed', 'cancelled'}
 CLOSED_DEADLINES = {'completed', 'resolved', 'cancelled', 'superseded'}
 OBSERVATION_STATES = {'enabled', 'not_authorized', 'paused', 'ended'}
 INVESTIGATION_ACTIONS = {'researching', 'draft', 'awaiting_evidence'}
+PREPARATION_ACTIONS = INVESTIGATION_ACTIONS | {'ready_for_review', 'authorized'}
+PREPARATION_KINDS = {'check_target', 'prepare_escalation'}
 RECURRENCE_PLAN_WARNING = (
     'recurrence_authorization_requires_plan_review: recorded legacy recurrence_watch authority lacks a valid '
     'explicit observation plan; review current scope, status and schedule. Authority alone does not enable '
@@ -260,6 +263,28 @@ def task_links(task, actions, targets, deadlines, observations, runs):
         raise ValueError('unknown or quarantined run_id')
 
 
+def preparation_details(task, item, action, targets, held):
+    """Project recorded pre-submission work for manual review."""
+    if item['kind'] not in PREPARATION_KINDS:
+        return None
+    if action and (not member(action.get('status'), PREPARATION_ACTIONS) or action.get('claim_frozen')):
+        return None
+    scope = task.get('target_ids', action.get('target_ids', []))
+    target_ids = [key for key in scope if not member(targets[key].get('status'), TERMINAL_TARGETS)
+                  and (action or targets[key].get('phase') == 'investigation')]
+    if not target_ids:
+        return None
+    details = {**item, 'target_ids': target_ids, 'status': task['status']}
+    if held:
+        details['hold_reason'] = held
+    if task['status'] == 'blocked':
+        details.update(reason=task['reason'], review_at=task['review_at'])
+    for field in ('owner', 'next_action'):
+        if identifier(task.get(field)):
+            details[field] = task[field]
+    return details
+
+
 def coverage(targets, actions, tasks, observations, result):
     """Report only recorded scope; never invent channels or declare global coverage."""
     gaps = result['coverage_gaps']
@@ -294,7 +319,7 @@ def coverage(targets, actions, tasks, observations, result):
             if target_id is not None and target_id not in targets:
                 gaps.append({'action_id': action_id, 'target_id': target_id, 'reason': 'target_reference_unknown'})
     for target_id, target in targets.items():
-        if member(target.get('status'), {'closed', 'withdrawn', 'verified_effective', 'closed_no_action'}):
+        if member(target.get('status'), TERMINAL_TARGETS):
             continue
         if target.get('phase') == 'investigation':
             if target_id not in investigation_targets:
@@ -356,6 +381,8 @@ def build_queue(case, now, horizon_hours=48, validate_only=False):
         'coverage_gaps': [], 'errors': [], 'warnings': [],
         'validation_only': validate_only,
     }
+    if validate_only:
+        result['preparation_tasks'] = []
     try:
         now, horizon = window(now, horizon_hours)
     except ValueError as exc:
@@ -594,6 +621,10 @@ def build_queue(case, now, horizon_hours=48, validate_only=False):
                 result['deferred_tasks'].append({**item, 'reasons': constraints or ['not_due']})
             else:
                 result['due_tasks'].append(item)
+            if validate_only and action_id not in invalid_actions:
+                details = preparation_details(task, item, action, targets, held)
+                if details is not None:
+                    result['preparation_tasks'].append(details)
             for deadline, when in deadlines:
                 if linked_deadline(task, deadline):
                     conflict = None
@@ -630,7 +661,7 @@ def main():
     parser.add_argument('--now', help='ISO-8601 timestamp with timezone; defaults to current UTC')
     parser.add_argument('--horizon-hours', type=float, default=48)
     parser.add_argument('--validate-only', action='store_true',
-                        help='validate disabled/paused cases too; never return task or recovery candidates')
+                        help='show diagnostics and preparation records, including for disabled/paused cases')
     args = parser.parse_args()
     try:
         now = timestamp(args.now, 'now') if args.now else datetime.now(timezone.utc)

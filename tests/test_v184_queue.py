@@ -366,6 +366,59 @@ class ValidationOnly(unittest.TestCase):
         self.assertEqual(result['due_tasks'] + result['deferred_tasks'] + result['recovery_tasks'], [])
         self.assertEqual(result['coverage_gaps'], [])
 
+    def test_pending_preparation_visible_before_followup_is_enabled(self):
+        case = active_case()
+        case['follow_up'] = {'requested': False, 'enabled': False}
+        case['targets'][0]['phase'] = 'investigation'
+        case['actions'][0]['status'] = 'awaiting_evidence'
+        case['followup_tasks'].extend([
+            {'id': 'evidence', 'target_ids': ['target-1'], 'kind': 'check_target',
+             'status': 'planned', 'due_at': NOW_TEXT, 'owner': 'case handler',
+             'next_action': 'Compare the public records'},
+            {'id': 'signature', 'action_id': 'notice-1', 'kind': 'prepare_escalation',
+             'status': 'blocked', 'due_at': NOW_TEXT, 'owner': 'rights holder',
+             'reason': 'Signer not confirmed', 'review_at': '2026-11-17T04:00:00Z',
+             'next_action': 'Confirm the authorized signer'},
+        ])
+        proc, report = self.run_cli(case, '--validate-only')
+        self.assertEqual(proc.returncode, 0, report)
+        result = report['cases'][0]
+        self.assertEqual(result['follow_up_state'], 'not_enabled')
+        self.assertEqual(result['due_tasks'] + result['deferred_tasks'] + result['recovery_tasks'], [])
+        work = {row['id']: row for row in result['preparation_tasks']}
+        self.assertEqual(set(work), {'evidence', 'signature'})
+        self.assertEqual(work['evidence']['status'], 'planned')
+        self.assertEqual(work['evidence']['target_ids'], ['target-1'])
+        self.assertEqual(work['signature']['action_id'], 'notice-1')
+        self.assertEqual(work['signature']['status'], 'blocked')
+        self.assertEqual(work['signature']['owner'], 'rights holder')
+        self.assertEqual(work['signature']['reason'], 'Signer not confirmed')
+        self.assertEqual(work['signature']['review_at'], '2026-11-17T04:00:00Z')
+        self.assertEqual(work['signature']['next_action'], 'Confirm the authorized signer')
+        self.assertFalse(any(row['external_action_candidate'] for row in work.values()))
+
+    def test_preparation_diagnostics_respect_task_and_action_scope_when_paused(self):
+        case = active_case()
+        case['follow_up']['scheduler'] = {'status': 'paused'}
+        case['targets'][0]['phase'] = 'investigation'
+        case['actions'].extend([
+            {'id': 'draft', 'status': 'draft', 'target_ids': ['target-1']},
+            {'id': 'frozen', 'status': 'draft', 'target_ids': ['target-1'], 'claim_frozen': True},
+        ])
+        for key, action_id, status in [('current', 'draft', 'ready'), ('history', 'draft', 'completed'),
+                                       ('filed', 'notice-1', 'ready'), ('frozen', 'frozen', 'ready')]:
+            case['followup_tasks'].append({'id': key, 'action_id': action_id,
+                'kind': 'prepare_escalation', 'status': status, 'due_at': NOW_TEXT})
+        case['followup_tasks'].append({'id': 'foreign', 'action_id': 'draft', 'target_ids': ['unknown'],
+            'kind': 'prepare_escalation', 'status': 'ready', 'due_at': NOW_TEXT})
+        proc, report = self.run_cli(case, '--validate-only')
+        self.assertEqual(proc.returncode, 1, report)
+        result = report['cases'][0]
+        self.assertEqual(result['follow_up_state'], 'paused')
+        self.assertEqual([row['id'] for row in result['preparation_tasks']], ['current'])
+        self.assertEqual(result['due_tasks'] + result['deferred_tasks'] + result['recovery_tasks'], [])
+        self.assertTrue(any(row['id'] == 'foreign' for row in result['errors']))
+
     def test_closed_task_run_reference_is_checked_in_validation_mode(self):
         case = active_case()
         case['follow_up']['enabled'] = False
