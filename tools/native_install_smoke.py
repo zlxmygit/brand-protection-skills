@@ -144,6 +144,8 @@ def install_one(archive, files, root, shell=None):
            'BP_ARCHIVE':str(archive), 'BP_STAGE':str(stage),
            'BP_COLLECTION':str(collection), 'BP_PYTHON':sys.executable}
     if shell is not None:
+        # Each shell must load the archive module for its own .NET runtime.
+        env = {name: value for name, value in env.items() if name.upper() != 'PSMODULEPATH'}
         command = (
             "$ErrorActionPreference = 'Stop'; $step = 'Expand-Archive'; try { "
             'Expand-Archive -LiteralPath $env:BP_ARCHIVE -DestinationPath $env:BP_STAGE; '
