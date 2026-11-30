@@ -8,6 +8,7 @@
 
 未启用或暂停的案件可运行 `python3 scripts/followup_queue.py --case /私有案件/case-record.json --validate-only`。该模式检查本工具负责的结构和历史关联，保留错误、期限和覆盖诊断。`due_tasks`、`deferred_tasks` 和 `recovery_tasks` 始终为空。它不启用跟进、不恢复暂停，也不修改案件。
 
+- `preparation_tasks` 仅在 `--validate-only` 输出。它列出开放目标上尚未完成的 `check_target` 和 `prepare_escalation` 记录，范围限于提交前行动或未关联行动的调查目标。可用字段包括状态、时间、负责人 `owner`、下一步 `next_action` 及阻塞复核信息。旧任务可省略负责人和下一步，补齐后再交接。该列表用于人工诊断，外发候选始终为 `false`。
 - `due_tasks`：已到期候选，外发仍须按 [跟进规则](follow-up.md) 完成最新反馈、证据、权限和送达核验。
 - `errors`：按记录返回的数据或关联错误。坏任务、坏期限不遮住其他可独立识别的期限；整份文件无法解析时才返回文件错误。CLI 有错误返回 `1`，参数错误返回 `2`；接入者必须读取输出与退出码，不能把非零退出简单当成没有待办。
 - `held_tasks`：明确阻塞的任务。发送记录/行动/运行的关键关联不可信时，保守阻止外发候选，继续只读事项和有效期限；错误修复前不能把候选数量当作完整工作量。

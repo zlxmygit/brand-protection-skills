@@ -50,7 +50,7 @@ macOS、Windows 和 Linux 使用同一个安装包。脚本仅使用 Python 标�
 | 处理专利或外观设计 | [专项分流](skills/brand-protection/references/patents-designs.md) | 权利范围与具体产品对照 |
 | 起草通知和补救材料 | [投诉模板](skills/brand-protection/assets/complaint-templates.md) | 独立草稿、补证、更正及撤回 |
 | 查询、取证和本地校验 | [辅助工具索引](skills/brand-protection/references/tools.md) | 调查格式、RDAP、公开网页取证和只读队列 |
-| 跟进已提交事项 | [持续跟进](skills/brand-protection/references/follow-up.md) | 回执、反馈、期限、补证、效果复查和恢复 |
+| 推进案件 | [持续跟进](skills/brand-protection/references/follow-up.md) | 提交前待办、补证、回执、反馈和效果复查 |
 | 接入私有运行环境 | [宿主适配协议](skills/brand-protection/references/host-adapter.md) | 本地互斥、原子写回、反馈分页与运行健康检查 |
 | 演练异常流程 | [合成场景](skills/brand-protection/references/worked-examples.md) | 材料未齐、送达不明、更正及结案后观察 |
 
@@ -100,7 +100,9 @@ Windows 可在 PowerShell 使用 `py -3.13` 替换 `python3`，并将案件参�
 
 ## 测试与发布
 
-v1.8.4 修复 v1.8.3 审计发现，并补充私有运行环境适配。提交审批快照升级为 `1.2`：来源授权或披露限制变化会使旧审批失效，所有旧审批均须重新核对，不能自动替换旧哈希。案件格式保持 `1.3`，新增观察等字段可选，不自动迁移私有案件。详见[本版更新](docs/releases/v1.8.4.md)，既有[审计修复要求](skills/brand-protection/references/audit-fixes.md)和[权利范围与证据父链说明](skills/brand-protection/references/residual-fixes.md)继续适用。
+v1.8.5 衔接首次投诉前的补证、确认和提交。运行 `--validate-only` 可查看已登记的提交前待办、负责人和阻塞原因。详见[本版更新](docs/releases/v1.8.5.md)。
+
+提交审批快照为 `1.2`，旧快照的审批仍须重新核对。案件格式为 `1.3`。兼容要求见[审计修复说明](skills/brand-protection/references/audit-fixes.md)和[权利范围与证据父链说明](skills/brand-protection/references/residual-fixes.md)。
 
 在仓库根目录运行：
 
@@ -110,7 +112,7 @@ python3 -B -m unittest discover -s tests -v
 
 Windows 对应命令为 `py -3.13 -B -m unittest discover -s tests -v`。原有回归、1,120 次队列字段变异和 4,440 个跨模块变体继续保留。当前数量和结果以对应提交的 [GitHub Actions](https://github.com/zlxmygit/brand-protection-skills/actions)为准；平台专属跳过项不计作通过。
 
-常规迭代每次交付一项新增能力；本版按仓库所有者要求统一完成审计修复。PR 测试通过后合并，主分支再验证源码、解压安装包和本版要求的公开接口。发布矩阵在两种 Mac、Windows 和两种 Ubuntu 上检查解压包及实际复制安装命令。脚本入口和资源发现检查不等于各宿主应用已实际加载。上传到草稿 Release 后重新下载核对，全部通过才公开发布。
+每次迭代交付一项能力。PR 测试通过后合并，主分支再验证源码、解压安装包和本版要求的公开接口。发布矩阵在两种 Mac、Windows 和两种 Ubuntu 上检查解压包及实际复制安装命令。脚本入口和资源发现检查不等于各宿主应用已实际加载。发布流程先把附件上传到草稿 Release，再下载核对。全部通过后公开发布。
 
 发布包只含[白名单文件](release/skill-files.json)。本版另提供 `INSTALL.md`、`VALIDATION.json`、`PACKAGE-MANIFEST.json`、`RELEASE-NOTES.md` 和 `SHA256SUMS.txt`。测试不证明真实投诉、法律结论或后台调度已经验收。
 
