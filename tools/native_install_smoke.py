@@ -107,7 +107,12 @@ def run_checked(command, cwd, env):
                             encoding='utf-8', timeout=60)
     if result.returncode:
         # Do not include arbitrary tool output or temporary/private paths in attestations.
-        raise RuntimeError('native installation command failed with exit '+str(result.returncode))
+        failure = re.search(
+            r'^BP_NATIVE_INSTALL_ERROR (Expand-Archive|Copy-Item) '
+            r'([A-Za-z0-9_.+,\-]{1,160}) ([A-Za-z0-9_.+]{1,100}) ([0-9A-F]{8})$',
+            result.stdout, re.MULTILINE)
+        detail = ' (' + ' '.join(failure.groups()) + ')' if failure else ''
+        raise RuntimeError('native installation command failed with exit '+str(result.returncode)+detail)
     return result
 
 
@@ -140,10 +145,14 @@ def install_one(archive, files, root, shell=None):
            'BP_COLLECTION':str(collection), 'BP_PYTHON':sys.executable}
     if shell is not None:
         command = (
-            "$ErrorActionPreference = 'Stop'; "
+            "$ErrorActionPreference = 'Stop'; $step = 'Expand-Archive'; try { "
             'Expand-Archive -LiteralPath $env:BP_ARCHIVE -DestinationPath $env:BP_STAGE; '
-            "Copy-Item -LiteralPath (Join-Path $env:BP_STAGE 'brand-protection') "
-            "-Destination (Join-Path $env:BP_COLLECTION 'brand-protection') -Recurse"
+            "$step = 'Copy-Item'; Copy-Item -LiteralPath (Join-Path $env:BP_STAGE 'brand-protection') "
+            "-Destination (Join-Path $env:BP_COLLECTION 'brand-protection') -Recurse "
+            '} catch { '
+            '$failure = $_.Exception.GetBaseException(); '
+            "[Console]::WriteLine(('BP_NATIVE_INSTALL_ERROR {0} {1} {2} {3:X8}' -f "
+            '$step, $_.FullyQualifiedErrorId, $failure.GetType().Name, $failure.HResult)); exit 1 }'
         )
         run_checked([shell, '-NoProfile', '-NonInteractive', '-Command', command], root, env)
         method = {'shell':Path(shell).name, 'extract':'Expand-Archive', 'copy':'Copy-Item -Recurse'}
