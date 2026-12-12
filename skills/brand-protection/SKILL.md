@@ -62,3 +62,7 @@ description: Collect any brand's identity, markets and rights materials to inves
 ## 可选辅助工具
 
 按[辅助工具索引](references/tools.md)选择所需工具。域名调查使用同一案件的调查扩展，先校验来源、目标和证据引用。查询失败或未查到不代表目标安全。调查结果不能自动触发外发。
+
+## 仿站取证与投诉分流
+
+对疑似仿站，先用[证据包清单](references/evidence.md#仿站证据包)保存页面和客户材料。再按[渠道分流](references/online-channels.md#仿站投诉分流)核实注册商与内容托管商，逐目标登记能处理该问题的接收方。

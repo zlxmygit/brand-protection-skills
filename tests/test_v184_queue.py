@@ -71,6 +71,33 @@ class LifecycleQueue(unittest.TestCase):
         self.assertEqual(case, before)
         return result
 
+    def test_host_referral_for_one_target_preserves_other_target_gap(self):
+        case = active_case()
+        case['follow_up'] = {'requested': False, 'enabled': False}
+        registrar = {'provider_id': 'p-1', 'route': 'email'}
+        host = {'provider_id': 'host-1', 'route': 'hosting_abuse'}
+        case['targets'][0]['channel_plan'].append(host)
+        case['targets'].append({'id': 'target-2', 'status': 'open',
+                                'channel_plan': [registrar]})
+        case['actions'][0]['target_ids'].append('target-2')
+        case['actions'].append({'id': 'host-notice', 'status': 'awaiting_evidence',
+                                'target_ids': ['target-1'], **host})
+        case['followup_tasks'] = [
+            {'id': 'registrar-review', 'action_id': 'notice-1', 'target_ids': ['target-1'],
+             'kind': 'verify_effect', 'status': 'planned', 'due_at': NOW_TEXT},
+            {'id': 'host-preparation', 'action_id': 'host-notice', 'target_ids': ['target-1'],
+             'kind': 'prepare_escalation', 'status': 'planned', 'due_at': NOW_TEXT},
+        ]
+
+        result = self.build(case, validate_only=True)
+
+        self.assertEqual(result['errors'], [])
+        self.assertEqual([(row['action_id'], row['target_id']) for row in result['coverage_gaps']],
+                         [('notice-1', 'target-2')])
+        self.assertEqual([(row['id'], row['target_ids']) for row in result['preparation_tasks']],
+                         [('host-preparation', ['target-1'])])
+        self.assertEqual(result['due_tasks'], [])
+
     def test_terminal_action_and_target_do_not_hide_enabled_observation_gap(self):
         case = case_record()
         case['recurrence_observations'] = [observation()]
