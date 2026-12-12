@@ -1,1 +1,1 @@
-{"tag":"v1.8.5","previous":"v1.8.4","capability":"pre-submission-followup","minimum_tests":518,"required_live_checks":["rdap","capture"]}
+{"tag":"v1.8.6","previous":"v1.8.5","capability":"clone-site-evidence-and-routing","minimum_tests":519,"required_live_checks":["rdap","capture"]}

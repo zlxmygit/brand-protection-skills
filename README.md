@@ -100,6 +100,8 @@ Windows 可在 PowerShell 使用 `py -3.13` 替换 `python3`，并将案件参�
 
 ## 测试与发布
 
+v1.8.6 增加仿站证据包、服务商分流和多目标转介演练。详见[本版更新](docs/releases/v1.8.6.md)。
+
 v1.8.5 衔接首次投诉前的补证、确认和提交。运行 `--validate-only` 可查看已登记的提交前待办、负责人和阻塞原因。详见[本版更新](docs/releases/v1.8.5.md)。
 
 提交审批快照为 `1.2`，旧快照的审批仍须重新核对。案件格式为 `1.3`。兼容要求见[审计修复说明](skills/brand-protection/references/audit-fixes.md)和[权利范围与证据父链说明](skills/brand-protection/references/residual-fixes.md)。

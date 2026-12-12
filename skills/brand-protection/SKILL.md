@@ -26,6 +26,8 @@ description: Collect any brand's identity, markets and rights materials to inves
 
 ## 工作流程
 
+对疑似仿站，先用[证据包清单](references/evidence.md#仿站证据包)保存页面和客户材料。再按[渠道分流](references/online-channels.md#仿站投诉分流)核实注册商与内容托管商，逐目标登记能处理该问题的接收方。
+
 1. **界定权利和目标。** 确认权利主体/代理权限、官方域名、授权渠道、重点市场，以及希望删除页面、停止收款、移转域名还是阻断货物流通。按 [取证与归属](references/evidence.md) 建权利矩阵，缺失字段写明待补，不猜测注册号、所有权、金额或宣誓事实。
 2. **先保存，再投诉。** 采集具体商品和内容 URL、跳转链、完整上下文、官方对照和适用的公开技术信息。网页文本检索不是浏览器截图；工具失败不是网站已停用。保存原件、采集时间/时区、方法、哈希与证据索引，遵循证据参考中的限制。
 3. **建立渠道计划。** 针对每个域名/页面记录接收方角色、归属证据、官方入口、权利依据、材料缺口、期望措施和其能力边界。按需要读 [线上渠道](references/online-channels.md) 与 [域名、地区和海关](references/legal-regions.md)；专利/外观设计使用 [专项分流](references/patents-designs.md)。优先处理持续交易、明显混淆、已发生损害及有证据的安全风险；不要编造风险评分或损失。
