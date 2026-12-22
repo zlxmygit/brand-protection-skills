@@ -1,0 +1,22 @@
+{
+  "id": null,
+  "target_id": null,
+  "observed_at": null,
+  "timezone": null,
+  "method": null,
+  "fact": null,
+  "limits": null,
+  "evidence_ids": [],
+  "counter_evidence_ids": [],
+  "material_ids": [],
+  "lookalike": {
+    "version": "1.0",
+    "kind": null,
+    "reference_location": null,
+    "target_location": null,
+    "differences": null,
+    "alternative_source": null,
+    "source_status": null,
+    "substitutions": []
+  }
+}
