@@ -2,6 +2,7 @@
 """Capture one explicitly scoped public HTTPS response as inert private evidence."""
 import argparse
 import base64
+from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
 import http.client
@@ -16,7 +17,6 @@ import socket
 import ssl
 import subprocess
 import sys
-import tempfile
 import time
 from urllib.parse import parse_qsl, unquote, urljoin, urlsplit
 import uuid
@@ -253,13 +253,10 @@ def private_root(directory):
         # Never write private results to a host's scanned Skill collection.
         if skill.parent.parent.name in {'.agents', '.codex', '.claude'}:
             protected.append(skill.parent)
-    # An installed copy can be invoked from a separate source checkout. Inspect
-    # the supplied destination too, using this exact repository layout rather
-    # than treating every README or private Git repository as public source.
+    # An installed copy can also be invoked against a partial source archive.
     for candidate in (root, *root.parents):
         if ((candidate/'skills/brand-protection/SKILL.md').is_file()
-                and (candidate/'release/skill-files.json').is_file()
-                and (candidate/'README.md').is_file()):
+                and ((candidate/'release/skill-files.json').is_file() or (candidate/'README.md').is_file())):
             protected.append(candidate)
         if candidate.name == 'skills' and candidate.parent.name in {'.agents', '.codex', '.claude'}:
             protected.append(candidate)
@@ -268,8 +265,65 @@ def private_root(directory):
     return root
 
 
+def private_output_root(directory):
+    """Do not write even to an ignored subdirectory or a linked Git worktree."""
+    root = private_root(directory)
+    for parent in (root, *root.parents):
+        if (parent.name.casefold() == '.git' or (parent/'SKILL.md').is_file()
+                or ((parent/'HEAD').is_file() and (parent/'objects').is_dir() and (parent/'refs').is_dir())):
+            raise ValueError('Private output must be outside any Skill or repository')
+        try:
+            (parent/'.git').lstat()  # directory, gitfile, or dangling link
+        except FileNotFoundError:
+            continue
+        raise ValueError('Private output must be outside any Git repository')
+    return root
+
+
+@contextmanager
+def output_parent(directory):
+    """Check both sides of opening the directory. Pin POSIX writes to its inode."""
+    root = private_output_root(directory)
+    identity = root.stat()
+    descriptor = None
+    try:
+        if os.name == 'posix':
+            descriptor = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            if not os.path.samestat(identity, os.fstat(descriptor)):
+                raise ValueError('Private directory changed before opening')
+        if not os.path.samestat(identity, private_output_root(root).stat()):
+            raise ValueError('Private directory changed before writing')
+        yield root, descriptor
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+
+
+@contextmanager
+def private_bundle(directory, prefix):
+    """Create a new private bundle only after the potentially slow preparation step."""
+    name = prefix + uuid.uuid4().hex
+    with output_parent(directory) as (root, descriptor):
+        path = root/name
+        os.mkdir(path if descriptor is None else name, 0o700, dir_fd=descriptor)
+        identity = os.stat(path if descriptor is None else name, dir_fd=descriptor, follow_symlinks=False)
+        try:
+            if not os.path.samestat(identity, private_output_root(path).stat()):
+                raise ValueError('Private bundle changed before writing')
+            yield path
+            if not os.path.samestat(identity, private_output_root(path).stat()):
+                raise ValueError('Private bundle changed before verification')
+        except BaseException:
+            if os.path.samestat(identity, private_output_root(path).stat()):
+                shutil.rmtree(path)
+            raise
+
+
 def write_private(path, data):
-    descriptor = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_BINARY', 0), 0o600)
+    path = Path(path)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_BINARY', 0)
+    with output_parent(path.parent) as (root, parent):
+        descriptor = os.open(root/path.name if parent is None else path.name, flags, 0o600, dir_fd=parent)
     with os.fdopen(descriptor, 'wb') as handle:
         handle.write(data)
         handle.flush()
@@ -290,7 +344,7 @@ def bounded_collect(url, allowed_hosts, *, total_timeout=30, **options):
     if len(request) > 65536:
         raise ValueError('Capture request exceeds worker input limit')
     try:
-        completed = subprocess.run([sys.executable, '-I', '-B', str(Path(__file__).resolve()),
+        completed = subprocess.run([sys.executable, '-I', '-S', '-B', str(Path(__file__).resolve()),
                                     '--collect-worker'], input=request, capture_output=True,
                                    timeout=total_timeout, check=False)
     except subprocess.TimeoutExpired as exc:
@@ -327,13 +381,12 @@ def collect_worker():
 
 def capture(url, target_id, directory, allowed_hosts, *, total_timeout=None, **options):
     text(target_id, 'target_id', 200)
-    root = private_root(directory)
+    root = private_output_root(directory)
     if total_timeout is None:
         metadata, body = collect(url, allowed_hosts, **options)
     else:
         metadata, body = bounded_collect(url, allowed_hosts, total_timeout=total_timeout, **options)
-    destination = Path(tempfile.mkdtemp(prefix='capture-', dir=root))
-    try:
+    with private_bundle(root, 'capture-') as destination:
         body_path = destination/'body.bin'
         write_private(body_path, body)
         evidence = {'id': 'capture-' + uuid.uuid4().hex, 'target_id': target_id,
@@ -347,9 +400,6 @@ def capture(url, target_id, directory, allowed_hosts, *, total_timeout=None, **o
         if hashlib.sha256(body_path.read_bytes()).hexdigest() != evidence['sha256']:
             raise ValueError('Stored evidence hash mismatch')
         return manifest
-    except BaseException:
-        shutil.rmtree(destination)
-        raise
 
 
 def main():

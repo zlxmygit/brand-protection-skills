@@ -209,7 +209,7 @@ def correction_family(actions, action_id):
     return found
 
 
-def review_right_scope(case, action, rights):
+def review_right_scope(case, action, rights, *, allow_empty=False):
     """One rights boundary for channel checks and approval dependency resolution.
 
     Omitted right_ids keeps the legacy all-rights scope. Explicit scope is never
@@ -221,7 +221,7 @@ def review_right_scope(case, action, rights):
     check_identity(case, action, 'action')
     brand_id = identifier(case.get('brand_id'), 'brand_id')
     selected = references(action, 'right_ids') if 'right_ids' in action else sorted(rights)
-    if not selected:
+    if not selected and not allow_empty:
         raise ValueError('Record the rights relied upon by this action')
     for key in selected:
         if key not in rights:

@@ -2,7 +2,8 @@
 import hashlib
 
 from record_integrity import (MAX_DEPENDENCIES, MAX_RECORDS, check_identity,
-                              identifier, references, record_targets, review_right_scope)
+                              identifier, references, record_targets)
+from claim_scope import review_scope
 
 TOTAL_BYTES = 50 * 1024 * 1024
 
@@ -19,7 +20,7 @@ def scoped_rows(case, section, scope, index):
     return sorted(selected, key=lambda row: row['id'])
 
 
-def resolve(case, action, targets, evidence, providers, root, index, read_file):
+def resolve(case, action, targets, evidence, providers, root, index, read_file, now=None):
     """Return selected records and byte hashes; fail closed on any referenced gap."""
     scope = set(references(action, 'target_ids'))
     check_identity(case, action, 'action', scope)
@@ -27,9 +28,8 @@ def resolve(case, action, targets, evidence, providers, root, index, read_file):
     materials = index(case, 'materials')
     if any(len(rows) > MAX_RECORDS for rows in (evidence, materials, all_rights, all_parties)):
         raise ValueError('Record dependency index limit exceeded')
-    right_ids = review_right_scope(case, action, all_rights)
-    if not right_ids:
-        raise ValueError('Record the rights relied upon by this action')
+    provider = providers[action['provider_id']]
+    right_ids, research = review_scope(case, action, all_rights, evidence, provider, now)
     rights, party_ids = {}, set()
     for key in right_ids:
         if key not in all_rights:
@@ -60,7 +60,6 @@ def resolve(case, action, targets, evidence, providers, root, index, read_file):
         from lookalike_review import independent_files, result_for, validate_pair
         for row in pairs:
             paired_ids.update(validate_pair(case, row, targets, evidence, materials))
-    provider = providers[action['provider_id']]
     check_identity(case, provider, 'provider')
     declared = record_targets(provider)
     if declared is not None and not scope.issubset(declared):
@@ -81,6 +80,8 @@ def resolve(case, action, targets, evidence, providers, root, index, read_file):
         for field in ('material_ids', 'authorization_material_ids'):
             material_ids.update(references(row, field))
     context = [action, provider] + selected_targets + list(rights.values()) + list(parties.values()) + allegations + observations
+    if research is not None:
+        context.append(research)
     for row in context:
         collect(row)
     evidence_ids.update(references(action['preflight_payload'], 'attachment_ids'))
@@ -183,7 +184,7 @@ def resolve(case, action, targets, evidence, providers, root, index, read_file):
         independent_files(row, evidence, root)
         # Validate the same excerpt inputs. Suggested next steps never grant approval.
         result_for(row, paired_bytes)
-    return {'rights': [rights[key] for key in sorted(rights)],
+    return {'rights': [rights[key] for key in sorted(rights)], 'research': research,
             'parties': [parties[key] for key in sorted(parties)],
             'allegations': allegations, 'observations': observations,
             'evidence': [records[node] for node in sorted(records) if node[0] == 'evidence'],

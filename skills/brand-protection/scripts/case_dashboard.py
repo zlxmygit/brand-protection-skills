@@ -8,13 +8,11 @@ import hashlib
 from html import escape
 import json
 from pathlib import Path
-import shutil
 import sys
-import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from investigation import read_json, index_rows, timestamp, text
-from capture_web import private_root, write_private
+from capture_web import private_bundle, write_private
 
 STAGES = {'researching':'调查中','draft':'草稿','awaiting_evidence':'待补证','ready_for_review':'待审',
           'authorized':'已记录授权','submitted':'已提交','acknowledged':'已受理',
@@ -24,7 +22,8 @@ STAGES = {'researching':'调查中','draft':'草稿','awaiting_evidence':'待补
           'not_verified':'尚未验证','correction_pending':'待更正','closed_no_action':'关闭但未处置','withdrawn':'已撤回'}
 TERMINAL = {'verified_effective','closed_no_action','withdrawn'}
 CLOSED_DEADLINES = {'completed','resolved','cancelled','superseded'}
-QUEUES = {'due_tasks':'到期候选','held_tasks':'阻塞任务','deferred_tasks':'未来任务',
+QUEUES = {'due_tasks':'到期候选','manual_review_tasks':'外发待人工复核',
+          'held_tasks':'阻塞任务','deferred_tasks':'未来任务',
           'recovery_tasks':'恢复事项','coverage_gaps':'覆盖缺口','deadline_conflicts':'期限冲突'}
 SAFE_QUEUE_FIELDS = ('id','task_id','action_id','target_id','deadline_id','kind','reason','due_at','eligible_at')
 STYLE = 'body{font:16px/1.65 system-ui,sans-serif;max-width:1120px;margin:32px auto;padding:0 20px;color:#17212b;background:#f8fafc}h1,h2,h3{line-height:1.3}section{background:white;padding:20px;margin:20px 0;border:1px solid #cbd5e1;border-radius:8px}table{border-collapse:collapse;width:100%;margin:12px 0}th,td{border-bottom:1px solid #dbe2ea;text-align:left;vertical-align:top;padding:8px;overflow-wrap:anywhere}th{background:#edf2f7}p{max-width:90ch}.notice{border-left:4px solid #b45309;padding:10px;background:#fff7ed}pre{white-space:pre-wrap;overflow-wrap:anywhere}small{color:#475569}'
@@ -42,7 +41,7 @@ def label(value, limit=300):
 
 def run_queue(case, now):
     from followup_queue import build_queue
-    return build_queue(case, now)
+    return build_queue(case, now, monitor_only=True)
 
 
 def project(case, now, queue_builder=None):
@@ -170,19 +169,14 @@ def render(views, row_limit=200):
 
 
 def save_dashboard(views, output_root, row_limit=200):
-    root = private_root(output_root)
     data = render(views,row_limit).encode('utf-8')
-    directory = Path(tempfile.mkdtemp(prefix='dashboard-',dir=root))
-    try:
+    with private_bundle(output_root, 'dashboard-') as directory:
         path = directory/'index.html'
         write_private(path,data)
         if path.read_bytes() != data:
             raise ValueError('Dashboard verification failed')
         return {'path':str(path),'sha256':hashlib.sha256(data).hexdigest(), 'authorizes_submission':False,
                 'read_only':True, 'private_report':True}
-    except BaseException:
-        shutil.rmtree(directory)
-        raise
 
 
 def main():

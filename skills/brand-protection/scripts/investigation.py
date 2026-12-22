@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from record_integrity import check_identity, evidence_closure, validate_case_budget
 
 REGISTRATION = {'registered', 'not_found', 'unknown'}

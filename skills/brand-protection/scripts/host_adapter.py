@@ -11,12 +11,13 @@ import os
 from pathlib import Path
 import stat
 import sys
-import tempfile
+import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from capture_web import private_root
+from capture_web import output_parent, private_output_root, private_root
 from evidence_export import digest, read_evidence
 from filesystem_paths import checked_existing_path
+from followup_queue import OUTBOUND
 from investigation import MAX_FILE_BYTES, read_json, text, timestamp
 from record_integrity import check_identity, identifier, references, validate_case_budget
 
@@ -109,12 +110,13 @@ def _config(case):
 @contextmanager
 def case_lock(case_path):
     """Lock a stable inode. Keep the file after release; the OS recovers dead locks."""
-    case_path = _file(private_root(Path(case_path).parent), case_path)
+    case_path = _file(private_output_root(Path(case_path).parent), case_path)
     lock_path = case_path.with_name('.' + case_path.name + '.host-adapter.lock')
     if lock_path.exists() or lock_path.is_symlink():
         checked_existing_path(lock_path)
     flags = os.O_RDWR | os.O_CREAT | getattr(os, 'O_NOFOLLOW', 0)
-    descriptor = os.open(lock_path, flags, 0o600)
+    with output_parent(case_path.parent) as (_, parent):
+        descriptor = os.open(lock_path if parent is None else lock_path.name, flags, 0o600, dir_fd=parent)
     acquired = False
     try:
         metadata = os.fstat(descriptor)
@@ -223,7 +225,7 @@ def _history_families(original, retained, attempts):
             raise ValueError('Historical outbound correction family IDs and edges must be retained')
 
 
-def _records(case, updated, replacements, root, now):
+def _records(case, updated, replacements, root, now, *, monitoring):
     _object(replacements, 'records')
     if set(replacements) - SECTIONS:
         raise ValueError('Unsupported record replacement section')
@@ -235,6 +237,18 @@ def _records(case, updated, replacements, root, now):
     new = _rows(updated.get('outbound_attempts', []), 'outbound_attempts')
     original_sections = {section:_rows(case.get(section, []), section) for section in ('actions','followup_tasks')}
     retained_sections = {section:_rows(updated.get(section, []), section) for section in ('actions','followup_tasks')}
+    if monitoring:
+        # A timer or trial can reconcile an existing receipt, never initiate delivery.
+        if new.keys() - old.keys():
+            raise ValueError('Monitoring cannot create outbound history')
+        for key, action in retained_sections['actions'].items():
+            previous = original_sections['actions'].get(key, {})
+            if action.get('status') == 'authorized' and action != previous:
+                raise ValueError('Monitoring cannot grant or change authorization')
+        for key, task in retained_sections['followup_tasks'].items():
+            if (task.get('kind') in OUTBOUND and task.get('status') == 'in_progress'
+                    and task != original_sections['followup_tasks'].get(key)):
+                raise ValueError('Monitoring cannot claim delivery work')
     _history_families(original_sections['actions'], retained_sections['actions'], old)
     mutable = {'status','reconciliation','sent_at','receipt_or_message_id','completed_at'}
     for key, before in old.items():
@@ -242,6 +256,8 @@ def _records(case, updated, replacements, root, now):
             raise ValueError('Existing outbound history may not be removed')
         after = new[key]
         current, following = before['status'], after.get('status')
+        if monitoring and current == 'prepared' and following == 'in_flight':
+            raise ValueError('Monitoring cannot start delivery')
         if current in {'sent','confirmed_not_sent'}:
             if any(after.get(field) != value for field,value in before.items()):
                 raise ValueError('Terminal outbound facts may only receive additional details')
@@ -476,11 +492,14 @@ def prepare(case, request, root, now=None):
     if not isinstance(run['errors'], list) or any(not isinstance(value,str) for value in run['errors']):
         raise ValueError('run.errors must be a list of strings')
     updated = copy.deepcopy(case)
+    monitoring = run['kind'] != 'manual_control'
+    if monitoring and request.get('transition') is not None:
+        raise ValueError('Adapter transitions require manual control')
     config = _transition(case, updated, request.get('transition'), now)
     batches, replacements = request.get('feedback_batches', []), request.get('records', {})
     if (batches or replacements) and config['status'] != 'active':
         raise ValueError('Local work requires an active adapter; use an explicit transition')
-    _records(case, updated, replacements, root, now)
+    _records(case, updated, replacements, root, now, monitoring=monitoring)
     covered, expected_sources = _feedback(case, updated, batches, root, now, revision + 1, completed, replacements)
     results = run['source_read_results']
     if not isinstance(results, list):
@@ -518,21 +537,33 @@ def _atomic_write(path, value):
     encoded = (json.dumps(value, ensure_ascii=True, sort_keys=True, allow_nan=False, indent=2) + '\n').encode('ascii')
     if len(encoded) > MAX_FILE_BYTES:
         raise ValueError('Committed case exceeds the JSON file budget')
-    descriptor, temporary = tempfile.mkstemp(prefix='.' + path.name + '.', suffix='.tmp', dir=path.parent)
-    try:
-        with os.fdopen(descriptor, 'wb') as handle:
-            handle.write(encoded)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(temporary, path)
-    finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
+    with output_parent(path.parent) as (root, parent):
+        identity = root.stat()
+        temporary = '.' + path.name + '.' + uuid.uuid4().hex + '.tmp'
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_BINARY', 0)
+        if parent is None:
+            temporary = root/temporary
+        descriptor = os.open(temporary, flags, 0o600, dir_fd=parent)
+        try:
+            with os.fdopen(descriptor, 'wb') as handle:
+                handle.write(encoded)
+                handle.flush()
+                os.fsync(handle.fileno())
+            if not os.path.samestat(identity, private_output_root(root).stat()):
+                raise ValueError('Private case directory changed')
+            if parent is None:
+                os.replace(temporary, path)
+            else:
+                os.replace(temporary, path.name, src_dir_fd=parent, dst_dir_fd=parent)
+        except BaseException:
+            if parent is not None or os.path.samestat(identity, private_output_root(root).stat()):
+                os.unlink(temporary, dir_fd=parent)
+            raise
     return hashlib.sha256(encoded).hexdigest()
 
 
 def commit(directory, case_file, request_file, now=None):
-    root = private_root(directory)
+    root = private_output_root(directory)
     case_path, request_path = _file(root, case_file), _file(root, request_file)
     if case_path == request_path:
         raise ValueError('Case and request must be separate files')
