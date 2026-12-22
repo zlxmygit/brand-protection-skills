@@ -61,7 +61,7 @@ python3 scripts/channel_check.py \
 
 每个行动目标至少对应一项作品和位置。`reported_url` 必须与该目标已记录的原始或最终页面地址相同。权利类型必须是同品牌的 `copyright`，权利人须已建档，并填写 `specific_work` 和 `original_reference`。比较证据只能引用本案记录。
 
-行动填写 `right_ids` 时，每个映射的 `right_id` 必须属于这个非空、无重复的范围。渠道与审批共用该检查。冲突时停止，不根据映射自动扩大行动权利；省略字段的旧记录仍按本案全部权利处理。具体兼容要求见[跨模块修复说明](residual-fixes.md)。
+按[投诉路径和依据](claim-scope.md)明确本次 `right_ids`。配置只接受同一品牌的版权。未映射的已选权利也要核对。每项作品必须属于本次范围，`requested_remedy` 应与 `requested_action` 一致。旧记录省略权利范围时会检查全部权利，存在混合类型必须先拆分。
 
 ## 声明、披露与审批
 
@@ -69,7 +69,7 @@ python3 scripts/channel_check.py \
 
 版权报告可能转交主机和网站运营者，不能承诺匿名。对外只披露必要材料，内部审查记录留在私有目录。字段通过检查不证明复核者身份、权属或归属判断真实。
 
-带有 `channel_review` 的行动会把该记录纳入[提交前材料快照](submission-review.md)。记录发生变化后，原审批不再匹配；没有新增字段的旧案件保持原快照规则。
+带有 `channel_review` 的行动会把该记录纳入[提交前材料快照](submission-review.md)。审批一致、渠道清单通过和具备法律条件分别核实。旧记录若提示 `legacy_review_required`，先补齐本次行动的范围。
 
 本工具不检查全部发送状态。实际行动仍需核对最新反馈、审批范围和[队列规则](queue-safety.md)。退出码 `0` 表示清单检查通过，`1` 表示缺少条件或输入错误。
 

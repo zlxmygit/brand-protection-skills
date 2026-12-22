@@ -368,14 +368,18 @@ def coverage(targets, actions, tasks, observations, result):
                              'reason': 'recurrence_next_step_or_blocker_review_missing'})
 
 
-def build_queue(case, now, horizon_hours=48, validate_only=False):
+def build_queue(case, now, horizon_hours=48, validate_only=False, *, monitor_only=False):
     """Return candidates, per-record errors and recovery gaps without mutating input."""
     if not isinstance(case, dict):
         raise ValueError('case must be an object')
     if type(validate_only) is not bool:
         raise ValueError('validate_only must be a boolean')
+    if type(monitor_only) is not bool or (monitor_only and validate_only):
+        raise ValueError('Choose either monitoring or validation')
     result = {
         'case_id': case.get('case_id'), 'queue_only': True, 'requires_live_verification': True,
+        'authorizes_submission': False, 'automatic_dispatch': False,
+        'monitor_only': monitor_only, 'manual_review_tasks': [],
         'due_tasks': [], 'held_tasks': [], 'deferred_tasks': [], 'deadline_alerts': [],
         'unresolved_deadlines': [], 'deadline_conflicts': [], 'recovery_tasks': [],
         'coverage_gaps': [], 'errors': [], 'warnings': [],
@@ -611,7 +615,8 @@ def build_queue(case, now, horizon_hours=48, validate_only=False):
                     elif task['dedupe_key'] in used_keys:
                         held = 'matching_sent_or_unresolved_attempt'
             item = {'id': key, 'action_id': action_id, 'kind': kind, 'due_at': task['due_at'],
-                    'eligible_at': eligible.isoformat(), 'external_action_candidate': kind in OUTBOUND}
+                    'eligible_at': eligible.isoformat(), 'manual_review_required': kind in OUTBOUND,
+                    'external_action_candidate': kind in OUTBOUND and not monitor_only}
             if 'recurrence_observation_id' in task:
                 item['recurrence_observation_id'] = task['recurrence_observation_id']
                 item['target_ids'] = task_scope(task, actions, observations)
@@ -648,6 +653,10 @@ def build_queue(case, now, horizon_hours=48, validate_only=False):
     result['due_tasks'].sort(key=lambda t: (t['eligible_at'], t['id']))
     result['deferred_tasks'].sort(key=lambda t: (t['eligible_at'], t['id']))
     result['deadline_alerts'].sort(key=lambda d: d['due_at_utc'])
+    # Compute deadlines, deduplication and coverage before separating the review list.
+    if monitor_only:
+        result['manual_review_tasks'] = [t for t in result['due_tasks'] if t['manual_review_required']]
+        result['due_tasks'] = [t for t in result['due_tasks'] if not t['manual_review_required']]
     if validate_only:
         result['due_tasks'] = []
         result['deferred_tasks'] = []
@@ -660,21 +669,27 @@ def main():
     parser.add_argument('--case', action='append', required=True, type=Path)
     parser.add_argument('--now', help='ISO-8601 timestamp with timezone; defaults to current UTC')
     parser.add_argument('--horizon-hours', type=float, default=48)
-    parser.add_argument('--validate-only', action='store_true',
-                        help='show diagnostics and preparation records, including for disabled/paused cases')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--validate-only', action='store_true',
+                      help='show diagnostics and preparation records, including for disabled/paused cases')
+    mode.add_argument('--monitor-only', action='store_true',
+                      help='separate due notices and follow-ups for manual review, never dispatch')
     args = parser.parse_args()
+    report = {'checked_at': None, 'queue_only': True, 'cases': [], 'errors': [],
+              'monitor_only': args.monitor_only, 'authorizes_submission': False, 'automatic_dispatch': False}
     try:
         now = timestamp(args.now, 'now') if args.now else datetime.now(timezone.utc)
         now, _ = window(now, args.horizon_hours)
     except ValueError as exc:
-        print(json.dumps({'checked_at': None, 'queue_only': True, 'cases': [],
-                          'errors': [{'section': 'arguments', 'error': str(exc)}]}, ensure_ascii=True, indent=2))
+        report['errors'].append({'section': 'arguments', 'error': str(exc)})
+        print(json.dumps(report, ensure_ascii=True, indent=2))
         return 2
-    report = {'checked_at': now.isoformat(), 'queue_only': True, 'cases': [], 'errors': []}
+    report['checked_at'] = now.isoformat()
     for path in args.case:
         try:
             case = load_json(path)
-            result = build_queue(case, now, args.horizon_hours, validate_only=args.validate_only)
+            result = build_queue(case, now, args.horizon_hours, validate_only=args.validate_only,
+                                 monitor_only=args.monitor_only)
             result['source_path'] = str(path)
             report['cases'].append(result)
             report['errors'].extend({'source_path': str(path), **e} for e in result['errors'])

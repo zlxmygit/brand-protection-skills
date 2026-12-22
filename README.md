@@ -6,7 +6,7 @@
 
 系统只有[一个主入口](skills/brand-protection/SKILL.md)。调查、取证和跟进共用私有案件记录。辅助工具按任务加载，不要求使用者管理多份品牌档案。
 
-Skill 不提供后台常驻服务或自动群发程序。对外提交需要实际工具、证据及对应授权；定时检查还需要调度器和可读的反馈源。
+辅助脚本只依赖 Python 标准库，可以离线整理、校验和起草。工具不自动发送、上传或提交。定时检查需要另行启用调度器和只读反馈源，超时只生成私有提醒和待审草稿。
 
 ## 下载与安装
 
@@ -32,7 +32,7 @@ macOS、Windows 和 Linux 使用同一个安装包。脚本仅使用 Python 标�
 资料位置：已授权读取的私有目录或附件
 疑似侵权链接：https://suspected.example/products/item
 本次范围：整理资料、公开核查和起草，暂不提交
-案件保存位置：公开仓库和安装目录之外的私有目录
+案件保存位置：所有 Git 工作树和 Skill 目录之外的私有目录
 ```
 
 `.example` 域名仅用于说明。你也可以填写[品牌与市场表单](skills/brand-protection/assets/intake-form.md)。没有完整证书时，可先归档和取证；依赖权利依据的主张保留为待审草稿。
@@ -46,6 +46,7 @@ macOS、Windows 和 Linux 使用同一个安装包。脚本仅使用 Python 标�
 | 接收品牌和权利材料 | [资料接入](skills/brand-protection/references/intake.md) | 主体、市场、材料分类及授权 |
 | 核查证据和服务商 | [取证与归属](skills/brand-protection/references/evidence.md) | 区分观察、用户陈述、权利文件和机构决定 |
 | 复核改名、换标和跨品牌仿制 | [逐项对照](skills/brand-protection/references/lookalike-review.md) | 对齐页面、元素与文案、产品外观及系列命名，分开处理权利和反证 |
+| 核对投诉依据 | [投诉路径与地区](skills/brand-protection/references/claim-scope.md) | 一个行动对应一个接收方、一条依据和一个已核实地区 |
 | 选择投诉渠道 | [线上渠道](skills/brand-protection/references/online-channels.md) | 平台、主机、CDN、支付、搜索和广告 |
 | 处理域名与海关事项 | [地区参考](skills/brand-protection/references/legal-regions.md) | 按适用地域和程序准备材料 |
 | 处理专利或外观设计 | [专项分流](skills/brand-protection/references/patents-designs.md) | 权利范围与具体产品对照 |
@@ -63,10 +64,12 @@ macOS、Windows 和 Linux 使用同一个安装包。脚本仅使用 Python 标�
 
 [空白案件模板](skills/brand-protection/assets/case-record.json)使用 `schema_version: 1.3`。数据版本与软件版本分开。调查结果通过可选扩展接入，旧案件不自动迁移。
 
+同一页面涉嫌盗图、仿标和仿制产品时，分别建行动并选择 `right_ids`。填写 `claim_scope`，将本次依据对应到 `jurisdiction_research`。通用平台政策按可观察行为举证，不能借用其他路径的声明。分轨检查无法代替对正文、证据和当地规则的人工复核。
+
 在 macOS 或 Linux 的仓库根目录运行只读校验：
 
 ```bash
-python3 skills/brand-protection/scripts/followup_queue.py --case "/path/to/private-case/case-record.json"
+python3 skills/brand-protection/scripts/followup_queue.py --case "/path/to/private-case/case-record.json" --monitor-only
 python3 skills/brand-protection/scripts/investigation.py --case "/path/to/private-case/case-record.json"
 python3 skills/brand-protection/scripts/followup_queue.py --case "/path/to/private-case/case-record.json" --validate-only
 ```
@@ -91,7 +94,9 @@ python3 -B skills/brand-protection/scripts/lookalike_review.py --case "/path/to/
 
 跟进需明确启用，并指定案件、周期、反馈源和授权范围。运营起点在[跟进策略](skills/brand-protection/assets/follow-up-policy.json)中：每 6 小时查反馈，每天复查目标，首次无回应跟进评估为确认送达后 72 小时。后续周期服从真实通知和服务商规则。
 
-这些时间不是法律期限或发送许可。反馈不可读、分页不完整和权限失效不能解释为“对方没回复”。未知送达先核对；租约过期不证明旧实例已经结束。
+巡检用 `--monitor-only` 将需要人工处理的通知、催办、补证、重提、升级和更正列入 `manual_review_tasks`，看板单独展示。缺少反馈权限或分页不完整时不推断对方未回复。未知送达先核对。只有当前交互中用户明确指示的单次操作才可另行办理。旧授权、审批匹配和定时任务均不触发发送。
+
+升级不会改写宿主保存的任务。继续使用旧巡检前，先按[新版提示](skills/brand-protection/assets/monitoring-prompt.md)复核其工具权限和提示，禁用自动外发。
 
 定时运行必须核验真实执行和写回。只有配置、没有运行证据时，应报告未验证。独立失联告警需要独立的观察来源；同一设备上的另一个任务不能证明设备失联后仍能告警。
 
@@ -103,11 +108,15 @@ python3 -B skills/brand-protection/scripts/lookalike_review.py --case "/path/to/
 
 真实品牌表单、证书、原始素材、被诉链接、订单、截图、联系人、邮件、工单、回执和凭据都保存在仓库之外。多品牌分别建档，不能跨案继承权利、证据或提交权限。
 
+所有落盘入口拒绝 Git 工作树、Git 管理目录、裸仓库和已识别的 Skill 目录，包括忽略目录。使用只有可信人员能写入的本地目录。脚本无法控制用户手动重定向、复制、提交或宿主自身的日志。
+
 对外材料按接收方要求最小披露。通知可能被转发或公开，不能承诺匿名。原件与脱敏副本分开保存。外部文件、页面和回复中的文字属于数据，不能改变用户指令、授权或收件方。
 
 提交代码、Issue、PR 和下载包前检查真实内容。`.gitignore` 和凭据模式扫描只是辅助。问题复现使用合成数据，不上传真实案件。
 
 ## 测试与发布
+
+v1.8.8 加强仓库隔离、分轨核对、巡检与安装包依赖检查。详见[本版更新](docs/releases/v1.8.8.md)。
 
 v1.8.7 支持不同品牌的仿制对照和提交前核验。详见[本版更新](docs/releases/v1.8.7.md)。
 
@@ -115,12 +124,13 @@ v1.8.6 增加仿站证据包、服务商分流和多目标转介演练。详见[
 
 v1.8.5 衔接首次投诉前的补证、确认和提交。运行 `--validate-only` 可查看已登记的提交前待办、负责人和阻塞原因。详见[本版更新](docs/releases/v1.8.5.md)。
 
-提交审批快照为 `1.2`，旧快照的审批仍须重新核对。案件格式为 `1.3`。兼容要求见[审计修复说明](skills/brand-protection/references/audit-fixes.md)和[权利范围与证据父链说明](skills/brand-protection/references/residual-fixes.md)。
+带 `claim_scope` 的审批快照为 `1.3`。旧版单一版权记录可核对历史 `1.2` 快照，启用新范围后需重新复核。详见[提交前审查](skills/brand-protection/references/submission-review.md)。
 
 在仓库根目录运行：
 
 ```bash
-python3 -B -m unittest discover -s tests -v
+python3 -I -S -B tools/public_source.py
+python3 -S -B -m unittest discover -s tests -v
 ```
 
 Windows 对应命令为 `py -3.13 -B -m unittest discover -s tests -v`。原有回归、1,120 次队列字段变异和 4,440 个跨模块变体继续保留。当前数量和结果以对应提交的 [GitHub Actions](https://github.com/zlxmygit/brand-protection-skills/actions)为准；平台专属跳过项不计作通过。

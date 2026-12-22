@@ -6,16 +6,14 @@ import hashlib
 import http.client
 import json
 import math
-import shutil
 import ssl
 import sys
-import tempfile
 from pathlib import Path
 import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from investigation import domain_ascii, text, reject_duplicate_pairs, reject_constant, finite_float
-from capture_web import private_root, write_private
+from capture_web import private_bundle, private_output_root, write_private
 from evidence_export import read_evidence
 
 HOST = 'rdap.verisign.com'
@@ -95,17 +93,13 @@ def interpret(domain, status, media_type, body):
 
 def archive_response(root, body):
     """Create a private original without overwriting, then verify downstream reads."""
-    root = private_root(root)
-    destination = Path(tempfile.mkdtemp(prefix='rdap-', dir=root))
-    try:
+    root = private_output_root(root)
+    with private_bundle(root, 'rdap-') as destination:
         saved = destination / 'response.bin'
         write_private(saved, body)
         if read_evidence(root, str(saved), hashlib.sha256(body).hexdigest()) != body:
             raise ValueError('Archived RDAP bytes do not match the original response')
         return str(saved)
-    except BaseException:
-        shutil.rmtree(destination)
-        raise
 
 
 def lookup(domain, target_id, *, allow_network=False, timeout=10, fresh_hours=1,
@@ -121,7 +115,7 @@ def lookup(domain, target_id, *, allow_network=False, timeout=10, fresh_hours=1,
     if not isinstance(checked, datetime) or checked.tzinfo is None or checked.utcoffset() is None:
         raise ValueError('now requires timezone')
     checked = checked.astimezone(timezone.utc)
-    root = private_root(archive_root) if archive_root is not None else None
+    root = private_output_root(archive_root) if archive_root is not None else None
     identifier = 'rdap-' + uuid.uuid4().hex
     result = {'id': identifier, 'target_id': target_id, 'domain_ascii': domain,
               'queried_at': checked.isoformat(), 'expires_at': (checked + timedelta(hours=fresh_hours)).isoformat(),

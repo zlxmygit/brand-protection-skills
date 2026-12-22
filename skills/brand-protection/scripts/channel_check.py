@@ -10,9 +10,10 @@ from urllib.parse import urlsplit
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from investigation import text, timestamp, ids, read_json
 from submission_review import indexed
-from record_integrity import check_identity, evidence_closure, provider_binding, review_right_scope
+from record_integrity import check_identity, evidence_closure, provider_binding
+from claim_scope import CHANNEL_FILE, review_scope
 
-PROFILE = Path(__file__).resolve().parents[1] / 'assets/channels/cloudflare-copyright.json'
+PROFILE = CHANNEL_FILE
 
 
 def specific_url(value):
@@ -46,7 +47,6 @@ def check(case, action_id, now=None):
             raise ValueError('Unknown action')
         action = actions[action_id]
         check_identity(case, action, 'action')
-        review_right_scope(case, action, rights)
         review = action.get('channel_review')
         if not isinstance(review, dict) or review.get('profile_id') != profile['id']:
             raise ValueError('Expected a recorded review for this channel profile')
@@ -62,6 +62,8 @@ def check(case, action_id, now=None):
         if provider_id not in providers:
             raise ValueError('Unknown provider')
         provider = providers[provider_id]
+        _, research = review_scope(case, action, rights, evidence, provider, now)
+        report['scope_check'] = 'record_consistent' if research else 'legacy_review_required'
         if not isinstance(provider.get('organization'), str) or provider['organization'].strip().casefold() != 'cloudflare':
             raise ValueError('Provider is not identified as Cloudflare')
         role = review.get('service_role')

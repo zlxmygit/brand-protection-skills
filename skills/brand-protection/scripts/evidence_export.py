@@ -8,15 +8,13 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import stat
 import sys
-import tempfile
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from investigation import text, timestamp, read_json, index_rows
-from capture_web import private_root, write_private
+from capture_web import private_bundle, private_output_root, private_root, write_private
 from filesystem_paths import checked_existing_path, validate_windows_path
 
 from record_integrity import check_identity, evidence_closure
@@ -158,11 +156,10 @@ def build_archive(files):
 
 
 def export(case, review, source_root, output_root, now=None):
-    root = private_root(output_root)
+    root = private_output_root(output_root)
     files, manifest = prepare(case, review, source_root, datetime.now(timezone.utc) if now is None else now)
     data = build_archive(files)
-    destination = Path(tempfile.mkdtemp(prefix='export-', dir=root))
-    try:
+    with private_bundle(root, 'export-') as destination:
         path = destination/'evidence.zip'
         write_private(path, data)
         expected = hashlib.sha256(data).hexdigest()
@@ -175,9 +172,6 @@ def export(case, review, source_root, output_root, now=None):
                                                        'No automatic redaction; approved bytes are copied unchanged']}
         write_private(destination/'export-receipt.json', json.dumps(receipt, ensure_ascii=True, indent=2).encode('ascii'))
         return receipt
-    except BaseException:
-        shutil.rmtree(destination)
-        raise
 
 
 def main():

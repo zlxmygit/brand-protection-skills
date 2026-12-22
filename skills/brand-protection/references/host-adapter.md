@@ -31,7 +31,7 @@ python3 scripts/host_adapter.py commit \
 
 该扩展为可选项，不自动迁移旧游标或缺少来源范围的消息标记。旧标记若没有对应处理状态，适配器会拒绝提交。先保留原件，再核清范围和处理结果；不能清空历史来通过检查。
 
-状态只通过请求中的 `transition` 改变。该对象需要 `from`、`to`、`authorization_source` 和带时区的 `recorded_at`。首次启用还可填写周期和宽限。允许停用后启用、暂停后恢复、活动中暂停，以及停用活动或暂停的适配器。`from` 必须匹配当前状态。
+状态只通过 `manual_control` 请求中的 `transition` 改变。该对象需要 `from`、`to`、`authorization_source` 和带时区的 `recorded_at`。首次启用还可填写周期和宽限。允许停用后启用、暂停后恢复、活动中暂停，以及停用活动或暂停的适配器。`from` 必须匹配当前状态。
 
 `active` 不会修改 `follow_up.requested` 或 `follow_up.enabled`，也不授予发送权限。`paused` 或 `disabled` 时，只允许记录控制转换或失败运行，拒绝反馈处理和业务记录替换。暂停不会删除已发送历史、未决发送、期限或恢复点。
 
@@ -46,6 +46,8 @@ python3 scripts/host_adapter.py commit \
 `source_read_results` 逐项记录 `source_id`、`account_scope` 和 `status`，状态为 `complete`、`partial` 或 `failed`。完整读取必须提供相同范围的完整反馈批次。失败或部分读取可以保存失败运行，但不能在同一请求中推进任何反馈游标。
 
 `records` 仅允许替换 `actions`、`deadlines`、`followup_tasks` 和 `outbound_attempts`。每个值是该节的完整列表，需要保留相关历史。适配器检查标识和案件归属；它不替代所有案件业务规则。写入后仍应运行完整队列校验。
+
+`scheduled` 和 `manual_trial` 可保存反馈、期限与草稿待办，不能增加任何发送尝试、领取外发任务、授予发送权限或把 `prepared` 推进到 `in_flight`。历史送达仍可按原始凭据核清。拒绝的事务不推进游标。运行类型只是本地记录，宿主还须限制定时任务的工具权限，禁止改用 `manual_control` 绕过边界。
 
 ## 反馈分页与消息效果
 

@@ -12,6 +12,7 @@
   "recurrence_check_interval_hours": 168,
   "channel_policy_overrides_required": true,
   "fresh_feedback_check_before_sending": true,
+  "automatic_dispatch": false,
   "automatic_resubmit_on_silence": false,
   "automatic_case_closure_on_silence": false,
   "send_permissions": null

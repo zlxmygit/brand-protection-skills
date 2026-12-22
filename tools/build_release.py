@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / 'skills/brand-protection'
 sys.path.insert(0, str(ROOT/'tools'))
 from native_install_smoke import smoke_install
+from public_source import committed_files, review_tree
 from release_version import validate_patch_release
 
 
@@ -44,7 +45,7 @@ def run_tests(scripts=None):
     if scripts is not None:
         env.update(FOLLOWUP_QUEUE_SCRIPT=str(scripts / 'followup_queue.py'),
                    BRAND_SKILL_SCRIPTS=str(scripts))
-    completed = subprocess.run([sys.executable, '-B', '-m', 'unittest', 'discover', '-s', 'tests', '-v'],
+    completed = subprocess.run([sys.executable, '-S', '-B', '-m', 'unittest', 'discover', '-s', 'tests', '-v'],
                                cwd=ROOT, env=env, capture_output=True, encoding='utf-8', timeout=120)
     print(completed.stdout)
     print(completed.stderr)
@@ -115,6 +116,25 @@ def blank_templates(files, reviewed):
         approval = json.loads(assets[name])
         if any(not empty(value) for key, value in approval.items() if key != 'version'):
             raise ValueError('approval template contains records or approval')
+    pair = json.loads(assets['assets/lookalike-observation.json'])
+    host = json.loads(assets['assets/host-adapter-contract.json'])
+    if (pair['lookalike'].pop('version') != '1.0' or not empty(pair)
+            or host.pop('version') != '1.0' or host.pop('adapter') != 'local_file'
+            or host.get('enabled') is not False or host['request'].pop('version') != '1.0'
+            or host['follow_up_host_adapter'].pop('version') != '1.0'
+            or host['follow_up_host_adapter'].pop('status') != 'disabled' or not empty(host)):
+        raise ValueError('private data or enabled permissions in a blank template')
+    policy = json.loads(assets['assets/follow-up-policy.json'])
+    if (policy.get('automatic_dispatch') is not False or policy.get('send_permissions') is not None
+            or policy.get('automatic_resubmit_on_silence') is not False
+            or policy.get('automatic_case_closure_on_silence') is not False):
+        raise ValueError('automatic dispatch or permissions in follow-up template')
+    intake = assets['assets/intake-form.md'].decode('utf-8').split('```text')
+    if len(intake) != 2:
+        raise ValueError('missing blank intake template')
+    fields = intake[1].split('```', 1)[0].strip().splitlines()
+    if len(fields) != 7 or any(not field.endswith('：') or field.count('：') != 1 for field in fields):
+        raise ValueError('filled or unexpected intake template')
     return len(assets)
 
 
@@ -160,6 +180,7 @@ def main():
             raise ValueError('credential-shaped text detected')
         files['brand-protection/' + name] = data
     templates_checked = blank_templates(files, json.loads(inputs['release/template-sha256.json']))
+    public_review = review_tree(committed_files(ROOT, source))
     if files['brand-protection/LICENSE'] != inputs['LICENSE']:
         raise ValueError('standalone license differs')
     links = 0
@@ -245,6 +266,7 @@ def main():
                   'relative_file_links_checked': links, 'original_mutations_per_suite': 1120,
                   'package_sha256': sha256(package.read_bytes()),
                   'blank_template': True, 'blank_templates_checked':templates_checked,
+                  'public_source_review': public_review, 'site_packages_disabled': True,
                   'monitoring_disabled': True, 'live_checks': live_report['checks'],
                   'scope': 'Synthetic contracts and listed public probes only; no live sending, legal decision or scheduler assurance.'}
     for name, value in [('PACKAGE-MANIFEST.json', manifest), ('VALIDATION.json', validation)]:

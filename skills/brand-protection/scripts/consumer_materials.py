@@ -5,17 +5,15 @@ from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
-import shutil
 from string import Template
 import sys
-import tempfile
 from urllib.parse import unquote, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from investigation import read_json, text, timestamp, domain_ascii, ids
 from submission_review import indexed
 from evidence_export import digest
-from capture_web import private_root, write_private
+from capture_web import private_bundle, write_private
 from record_integrity import check_identity, evidence_closure
 
 ASSETS = Path(__file__).resolve().parents[1] / 'assets'
@@ -135,9 +133,7 @@ def generate(case, output_root, approval=None, now=None):
     if approval is not None:
         match_approval(prepared,approval,now)
         prepared['state'] = 'review_matches_draft'
-    root = private_root(output_root)
-    directory = Path(tempfile.mkdtemp(prefix='consumer-drafts-',dir=root))
-    try:
+    with private_bundle(output_root, 'consumer-drafts-') as directory:
         hashes = {}
         for name, content in prepared['drafts'].items():
             data = content.encode('utf-8')
@@ -153,9 +149,6 @@ def generate(case, output_root, approval=None, now=None):
                                     'Fingerprint binds recorded evidence lineage, not freshly read evidence file bytes'])
         write_private(directory/'internal-review.json',json.dumps(receipt,ensure_ascii=True,indent=2).encode('ascii'))
         return receipt
-    except BaseException:
-        shutil.rmtree(directory)
-        raise
 
 
 def main():

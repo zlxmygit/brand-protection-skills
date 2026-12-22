@@ -4,7 +4,7 @@
 
 在安装后的 `brand-protection` 目录运行命令。命令只调用现有队列函数，在内存中构造记录并检查输出，不联网、不写案件、不发送，也不创建调度器。记录仅演示队列边界，真实案件仍须按空白模板填写实际依据。固定时间仅用于演练，不是法律期限。
 
-队列候选不代表发送许可。真实任务仍须按[持续跟进规则](follow-up.md)检查最新反馈、送达状态、来源限制、签署权限和审批。材料审批使用 `snapshot_version: 1.2`；审批文件自身的 `version: 1.0` 不变，旧哈希须重新复核。
+巡检中的外发事项只供人工复核，不能触发发送。真实任务仍按[持续跟进规则](follow-up.md)检查反馈、送达、来源限制、签署权限和审批。新行动按[投诉路径](claim-scope.md)使用 `1.3` 材料快照，审批文件仍用 `1.0`。
 
 ## 权利未齐的新线索
 
@@ -93,7 +93,7 @@ PY
 
 必要输入包括错误所在的原通知、受影响主张、相反证据、接收方和期望更正。保留原行动及发送历史，冻结有问题的原主张。新更正行动用 `corrects_action_id` 引用原行动，另记更正原因、范围、授权和核验结果。
 
-安全动作是按接收方准备更正。原案终态不消除补救事项；原批准也不授权更正或撤回。缺少更正外发授权时，将发送任务设为 `blocked`，填写 `reason` 和 `review_at`。已有明确更正授权时，仍须对更正材料取得独立的 `1.2` 审批快照。下面只检验：原行动已关闭且无未决送达时，独立更正可以进入队列候选。
+按接收方起草独立更正。没有本次更正授权时，保留阻塞原因和复核时间。下例检查原案关闭且送达已核清时，更正只进入人工复核列表。
 
 ```bash
 python3 -B - <<'PY'
@@ -118,9 +118,10 @@ case = {
         "dedupe_key": "correction-key"}],
 }
 before = deepcopy(case)
-out = build_queue(case, datetime.fromisoformat(stamp.replace("Z", "+00:00")))
+out = build_queue(case, datetime.fromisoformat(stamp.replace("Z", "+00:00")), monitor_only=True)
 assert not out["errors"], out
-assert {t["id"] for t in out["due_tasks"]} == {"correct"}, out
+assert out["due_tasks"] == [] and out["automatic_dispatch"] is False
+assert {t["id"] for t in out["manual_review_tasks"]} == {"correct"}, out
 assert case == before
 assert case["actions"][0]["status"] == "verified_effective"
 print("correction: independent candidate; original record remains unchanged")

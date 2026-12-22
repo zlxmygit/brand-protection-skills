@@ -20,7 +20,7 @@ PENDING = {'prepared', 'in_flight', 'outcome_unknown'}
 APPROVAL_GATES = {'rights_checked', 'counter_evidence_checked', 'recipient_verified',
                   'disclosure_reviewed', 'signature_authority_checked', 'fees_checked', 'latest_feedback_checked'}
 REVIEWABLE = {'ready_for_review', 'authorized', 'submitted', 'acknowledged', 'needs_information', 'appealed', 'correction_pending'}
-SNAPSHOT_VERSION = '1.2'
+SNAPSHOT_VERSION = '1.3'
 
 
 def indexed(case, section):
@@ -35,7 +35,7 @@ def family(actions, action_id):
     return correction_family(actions, action_id)
 
 
-def snapshot(case, action_id, source_root):
+def snapshot(case, action_id, source_root, now=None):
     if not isinstance(case, dict):
         raise ValueError('Case must be an object')
     case_id = text(case.get('case_id'), 'case_id', 200)
@@ -85,7 +85,7 @@ def snapshot(case, action_id, source_root):
         raise ValueError('Body is empty or contains unresolved template markers')
     attachment_ids = ids(payload.get('attachment_ids'), 'attachment_ids')
     try:
-        dependencies = resolve_dependencies(case, action, targets, evidence, providers, root, indexed, read_evidence)
+        dependencies = resolve_dependencies(case, action, targets, evidence, providers, root, indexed, read_evidence, now)
     except (OSError, ValueError, TypeError, KeyError, OverflowError, RecursionError) as exc:
         # No approvable fingerprint is issued for an incomplete dependency set.
         return {'sha256': None, 'complete': False, 'errors': [str(exc)]}
@@ -105,8 +105,15 @@ def snapshot(case, action_id, source_root):
     }
     if 'channel_review' in action:
         material['channel_review'] = action['channel_review']
+    if dependencies['research'] is None:
+        material['snapshot_version'] = '1.2'
+    else:
+        material['claim_scope'] = action['claim_scope']
+        material['jurisdiction_research'] = dependencies['research']
     encoded = json.dumps(material, ensure_ascii=True, sort_keys=True, separators=(',', ':'), allow_nan=False).encode('ascii')
-    return {'complete': True, 'snapshot_version': SNAPSHOT_VERSION, 'sha256': hashlib.sha256(encoded).hexdigest(), 'body_sha256': hashlib.sha256(body_bytes).hexdigest(),
+    return {'complete': True, 'snapshot_version': material['snapshot_version'],
+            'scope_check': 'record_consistent' if dependencies['research'] else 'legacy_review_required',
+            'sha256': hashlib.sha256(encoded).hexdigest(), 'body_sha256': hashlib.sha256(body_bytes).hexdigest(),
             'attachment_count': len(attachment_ids), 'operation': operation, 'dedupe_key': payload['dedupe_key']}
 
 
@@ -157,7 +164,7 @@ def review(case, action_id, approval, source_root, now=None):
         if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None:
             raise ValueError('now requires timezone')
         now = now.astimezone(timezone.utc)
-        material = snapshot(case, action_id, source_root)
+        material = snapshot(case, action_id, source_root, now)
         report['snapshot'] = material
         if material.get('complete') is not True:
             raise ValueError('Incomplete approval dependencies: ' + '; '.join(material.get('errors', [])))

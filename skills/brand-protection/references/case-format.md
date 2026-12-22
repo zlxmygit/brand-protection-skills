@@ -2,6 +2,8 @@
 
 当前空白记录为 [case-record.json](../assets/case-record.json) `1.3`。它是可填写模板，`field_guidance` 提供字段说明，不是完整 JSON Schema。按需填写事实；空值不是已验证、已授权或已发送。
 
+新投诉按[路径与依据](claim-scope.md)为每个行动填写 `claim_scope` 和 `right_ids`。分轨检查由渠道和提交前审查执行，队列本身不判断适用法律。
+
 ## 只读队列契约
 
 运行 `python3 scripts/followup_queue.py --case /私有案件/case-record.json`；多案重复 `--case`，演练可传带时区的 `--now`。默认期限窗口 48 个实际小时，不能代替工作日和正式送达期限计算。
@@ -9,7 +11,8 @@
 未启用或暂停的案件可运行 `python3 scripts/followup_queue.py --case /私有案件/case-record.json --validate-only`。该模式检查本工具负责的结构和历史关联，保留错误、期限和覆盖诊断。`due_tasks`、`deferred_tasks` 和 `recovery_tasks` 始终为空。它不启用跟进、不恢复暂停，也不修改案件。
 
 - `preparation_tasks` 仅在 `--validate-only` 输出。它列出开放目标上尚未完成的 `check_target` 和 `prepare_escalation` 记录，范围限于提交前行动或未关联行动的调查目标。可用字段包括状态、时间、负责人 `owner`、下一步 `next_action` 及阻塞复核信息。旧任务可省略负责人和下一步，补齐后再交接。该列表用于人工诊断，外发候选始终为 `false`。
-- `due_tasks`：已到期候选，外发仍须按 [跟进规则](follow-up.md) 完成最新反馈、证据、权限和送达核验。
+- `due_tasks` 列出到期候选。定时检查和试跑加 `--monitor-only`，此时仅列检查和准备工作。
+- `manual_review_tasks` 在巡检模式中单列到期的外发事项，只准备草稿并交人工复核。报告中的 `automatic_dispatch` 和 `authorizes_submission` 始终为 `false`。
 - `errors`：按记录返回的数据或关联错误。坏任务、坏期限不遮住其他可独立识别的期限；整份文件无法解析时才返回文件错误。CLI 有错误返回 `1`，参数错误返回 `2`；接入者必须读取输出与退出码，不能把非零退出简单当成没有待办。
 - `held_tasks`：明确阻塞的任务。发送记录/行动/运行的关键关联不可信时，保守阻止外发候选，继续只读事项和有效期限；错误修复前不能把候选数量当作完整工作量。
 - `deferred_tasks`：尚未达到执行时间的任务及限制依据。普通 `cooldown_until` 只约束催办/重提；补证、更正等仍服从有依据的 `all_outbound_not_before`。新通知改变时间时重排旧任务，不让旧周期覆盖正式要求。
@@ -50,6 +53,7 @@ CLI 以 UTF-8（兼容 BOM）读取，输出 ASCII 转义的 JSON，中文解析
 | `--case` | 必填文件路径；多案重复传入。 |
 | `--now` | 可选带时区时间；省略时取当前 UTC。 |
 | `--horizon-hours` | 有限非负数，默认 `48`。 |
+| `--monitor-only` | 巡检模式。到期外发事项单独列给用户复核。与 `--validate-only` 互斥。 |
 | `--validate-only` | 无参数开关；只返回诊断，三类任务候选为空。 |
 
 | 字段 | 值 |

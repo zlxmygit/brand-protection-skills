@@ -117,19 +117,23 @@ def run_checked(command, cwd, env):
 
 
 def check_execution(skill, cwd, env):
+    # Ignore user import paths and disable site-packages, including global installs.
+    interpreter = [sys.executable, '-I', '-S', '-B']
     entrypoints = [*CLI]
     if (skill/'scripts/host_adapter.py').is_file():
         entrypoints.append('host_adapter')
     if (skill/'scripts/lookalike_review.py').is_file():
         entrypoints.append('lookalike_review')
     for name in entrypoints:
-        result = run_checked([sys.executable, '-B', str(skill/'scripts'/(name+'.py')), '--help'], cwd, env)
+        result = run_checked([*interpreter, str(skill/'scripts'/(name+'.py')), '--help'], cwd, env)
         if 'usage:' not in result.stdout:
             raise ValueError('installed CLI help is unavailable: '+name)
-    result = run_checked([sys.executable, '-B', str(skill/'scripts/followup_queue.py'),
-                          '--case', str(skill/'assets/case-record.json')], cwd, env)
+    result = run_checked([*interpreter, str(skill/'scripts/followup_queue.py'),
+                          '--monitor-only', '--case', str(skill/'assets/case-record.json')], cwd, env)
     queue = json.loads(result.stdout)
     if (queue.get('queue_only') is not True or queue.get('errors') != []
+            or queue.get('monitor_only') is not True or queue.get('authorizes_submission') is not False
+            or queue.get('automatic_dispatch') is not False
             or not isinstance(queue.get('cases'), list) or len(queue['cases']) != 1):
         raise ValueError('installed blank queue check failed')
     case = queue['cases'][0]

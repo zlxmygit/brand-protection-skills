@@ -2,6 +2,12 @@
 
 本文件补充 [案件格式](case-format.md) 与 [持续跟进规则](follow-up.md)。队列仍只读，不提供发送器、排他锁、事务、法律期限计算或授权判断。`due_tasks` 不是发送许可。
 
+## 巡检与人工复核
+
+定时和试跑使用 `--monitor-only`。队列先计算冷却、重复、阻塞、期限与覆盖，再将到期的六类外发事项放入 `manual_review_tasks`。`due_tasks` 只保留检查和准备工作。延期项仍在 `deferred_tasks`，巡检模式下均不会标成可外发候选。案件看板按此模式展示。
+
+普通预览为兼容已有调用保留 `external_action_candidate`，仅表示事项类别。外发事项均标有 `manual_review_required: true`。报告固定返回 `authorizes_submission: false` 和 `automatic_dispatch: false`。`--validate-only` 与 `--monitor-only` 不能同时使用。
+
 ## 外发候选的阻断
 
 在生成任何候选之前，扫描全部任务和发送尝试，不依赖列表顺序。任一外发任务仍为 `in_progress`，即使运行已经结束、缺少发送记录、租约过期或该任务的到期时间损坏，也会阻断同一行动的新外发候选；先按恢复协议核清运行和送达，再保存实际结果。不能只换键、换轮次或移动任务位置。
