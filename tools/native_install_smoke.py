@@ -120,6 +120,8 @@ def check_execution(skill, cwd, env):
     entrypoints = [*CLI]
     if (skill/'scripts/host_adapter.py').is_file():
         entrypoints.append('host_adapter')
+    if (skill/'scripts/lookalike_review.py').is_file():
+        entrypoints.append('lookalike_review')
     for name in entrypoints:
         result = run_checked([sys.executable, '-B', str(skill/'scripts'/(name+'.py')), '--help'], cwd, env)
         if 'usage:' not in result.stdout:

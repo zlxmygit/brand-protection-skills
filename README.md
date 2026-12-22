@@ -45,6 +45,7 @@ macOS、Windows 和 Linux 使用同一个安装包。脚本仅使用 Python 标�
 |---|---|---|
 | 接收品牌和权利材料 | [资料接入](skills/brand-protection/references/intake.md) | 主体、市场、材料分类及授权 |
 | 核查证据和服务商 | [取证与归属](skills/brand-protection/references/evidence.md) | 区分观察、用户陈述、权利文件和机构决定 |
+| 复核改名、换标和跨品牌仿制 | [逐项对照](skills/brand-protection/references/lookalike-review.md) | 对齐页面、元素与文案、产品外观及系列命名，分开处理权利和反证 |
 | 选择投诉渠道 | [线上渠道](skills/brand-protection/references/online-channels.md) | 平台、主机、CDN、支付、搜索和广告 |
 | 处理域名与海关事项 | [地区参考](skills/brand-protection/references/legal-regions.md) | 按适用地域和程序准备材料 |
 | 处理专利或外观设计 | [专项分流](skills/brand-protection/references/patents-designs.md) | 权利范围与具体产品对照 |
@@ -76,6 +77,14 @@ Windows 可在 PowerShell 使用 `py -3.13` 替换 `python3`，并将案件参�
 
 联网查询和网页取证需要明确网络权限。取证工具只向显式指定的私有目录写入证据，不修改案件。各工具的输入、错误处理和限制见辅助工具索引。
 
+对方使用不同品牌时，可以直接要求“逐项比较两站，列出可起草、待补证和仅作背景的内容”。要重复核验已保存的文件，把[空白对照记录](skills/brand-protection/assets/lookalike-observation.json)填入私有案件的 `observations`。按[字段和证据顺序](skills/brand-protection/references/lookalike-review.md)准备原件，在仓库根目录运行下列命令。
+
+```bash
+python3 -B skills/brand-protection/scripts/lookalike_review.py --case "/path/to/private-case/case-record.json" --source-root "/path/to/private-materials"
+```
+
+工具检查双方原件、文件字节和文案替换。页面设计、商品外观与命名由人逐项复核。工具不会抓取素材、认定侵权或提交投诉。
+
 需要保存 RDAP 原始响应时，显式传入 `--archive-root`，原始字节和哈希保存在仓库外。网页取证 CLI 的 `--total-timeout` 默认 30 秒，覆盖采集子进程、DNS、跳转和结果回传；不包括最终文件持久化。
 
 ## 持续跟进
@@ -99,6 +108,8 @@ Windows 可在 PowerShell 使用 `py -3.13` 替换 `python3`，并将案件参�
 提交代码、Issue、PR 和下载包前检查真实内容。`.gitignore` 和凭据模式扫描只是辅助。问题复现使用合成数据，不上传真实案件。
 
 ## 测试与发布
+
+v1.8.7 支持不同品牌的仿制对照和提交前核验。详见[本版更新](docs/releases/v1.8.7.md)。
 
 v1.8.6 增加仿站证据包、服务商分流和多目标转介演练。详见[本版更新](docs/releases/v1.8.6.md)。
 

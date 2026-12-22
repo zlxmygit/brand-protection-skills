@@ -1,6 +1,6 @@
 ---
 name: brand-protection
-description: Collect any brand's identity, markets and rights materials to investigate impersonation, copied storefronts, counterfeit listings and abusive domains. Prepare IP/DMCA, provider, payment, platform, domain and customs complaints, then maintain authorized recurring feedback checks, overdue follow-ups, escalation and recurrence review. Use for brand-owner enforcement, not ordinary refunds or generic security scans.
+description: Investigate brand impersonation, copied storefronts, rebranded product designs and naming, counterfeit listings and abusive domains. Compare original works and reported pages across brands. Prepare IP/DMCA, provider, payment, platform, domain and customs complaints using the owner's markets and rights. Track authorized follow-ups, escalations and recurrence. Use for brand enforcement, not ordinary refunds or security scans.
 ---
 
 # 品牌维权与仿冒处置
@@ -11,7 +11,7 @@ description: Collect any brand's identity, markets and rights materials to inves
 
 按用户请求进行资料整理、线索核查、取证、渠道选择、材料起草、已授权的提交、补证/申诉或结果复核。先复用当前请求和指定的既有案件；新案件按 [资料接入](references/intake.md) 建立输入记录。用户可以自然语言提供资料，也可以填写 [品牌与市场表单](assets/intake-form.md)，不要求已经提供的信息重新填表。
 
-复制 [案件结构](assets/case-record.json) 到用户指定或当前任务的独立私有目录，不改写空白模板。通用 Skill/共享仓库只保存规则、空白表单和通用模板；填写后的品牌信息、证书、联系人、目标域名和案件证据保存在仓库外。每个案件绑定品牌、资料来源、目标市场和操作范围；多品牌分别建档，不跨品牌复用权利或提交权限。
+只读核查和对话起草可直接使用已有信息。需要建档时，将[案件结构](assets/case-record.json)复制到用户指定的独立私有目录，保留空白模板。通用 Skill 和共享仓库只保存规则、空白表单和通用模板。填写后的品牌信息、证书、联系人、目标域名和证据保存在仓库外。每个案件绑定品牌、资料来源、目标市场和操作范围。多品牌分别建档，不跨品牌复用权利或提交权限。
 
 资料未齐时继续可完成的整理、公开取证、服务商识别和条件式草稿；仅暂停依赖缺失证据的法律主张或提交。先读取用户已提供的文件，能提取的字段不重复询问。市场未知则保留未知；“欧洲”等宽泛范围先记录原文，只有具体路径依赖时才确认国家。现有地区参考提供部分法域入口，不代表用户选择或全球覆盖；其他市场查对应官方程序，不套用已有国家规则。
 
@@ -66,3 +66,5 @@ description: Collect any brand's identity, markets and rights materials to inves
 ## 仿站取证与投诉分流
 
 对疑似仿站，先用[证据包清单](references/evidence.md#仿站证据包)保存页面和客户材料。再按[渠道分流](references/online-channels.md#仿站投诉分流)核实注册商与内容托管商，逐目标登记能处理该问题的接收方。
+
+对方改名、换标或沿用整套产品系列时，即使域名和品牌名不同，也按[不同品牌的仿制对照](references/lookalike-review.md)核查页面设计、元素与文案、产品外观和系列命名。逐项列出双方位置、保留内容、改动、反证及来源。先推进权属清楚的具体作品，商标、商业外观和产品设计分别复核。已有成对证据时可使用[离线核对工具](scripts/lookalike_review.py)，按项跟进和复查。

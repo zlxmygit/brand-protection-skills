@@ -54,6 +54,12 @@ def resolve(case, action, targets, evidence, providers, root, index, read_file):
         parties[key] = all_parties[key]
     allegations = scoped_rows(case, 'allegations', scope, index)
     observations = scoped_rows(case, 'observations', scope, index)
+    pairs = [row for row in observations if 'lookalike' in row]
+    paired_ids, paired_bytes = set(), {}
+    if pairs:
+        from lookalike_review import independent_files, result_for, validate_pair
+        for row in pairs:
+            paired_ids.update(validate_pair(case, row, targets, evidence, materials))
     provider = providers[action['provider_id']]
     check_identity(case, provider, 'provider')
     declared = record_targets(provider)
@@ -137,6 +143,10 @@ def resolve(case, action, targets, evidence, providers, root, index, read_file):
         total += len(data)
         if total > TOTAL_BYTES:
             raise ValueError('Approval dependencies exceed 50 MiB')
+        if section == 'evidence' and key in paired_ids:
+            if not data:
+                raise ValueError('Empty comparison evidence')
+            paired_bytes[key] = data
         verified.append({'section': section, 'id': key, 'size': len(data),
                          'sha256': hashlib.sha256(data).hexdigest()})
         records[node] = row
@@ -169,6 +179,10 @@ def resolve(case, action, targets, evidence, providers, root, index, read_file):
                 active.add(current)
                 stack.append((current, True))
                 stack.extend((child, False) for child in edges[current])
+    for row in pairs:
+        independent_files(row, evidence, root)
+        # Validate the same excerpt inputs. Suggested next steps never grant approval.
+        result_for(row, paired_bytes)
     return {'rights': [rights[key] for key in sorted(rights)],
             'parties': [parties[key] for key in sorted(parties)],
             'allegations': allegations, 'observations': observations,

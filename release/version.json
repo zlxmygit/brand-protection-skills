@@ -1,1 +1,1 @@
-{"tag":"v1.8.6","previous":"v1.8.5","capability":"clone-site-evidence-and-routing","minimum_tests":519,"required_live_checks":["rdap","capture"]}
+{"tag":"v1.8.7","previous":"v1.8.6","capability":"cross-brand-lookalike-review","minimum_tests":538,"required_live_checks":["rdap","capture"]}
